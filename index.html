@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Giáng Sinh vui vẻ - Noel.js</title>
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Great+Vibes&family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&display=swap" rel="stylesheet">
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      background-color: #050508;
+      overflow: hidden;
+      font-family: 'Fira Code', monospace;
+      color: #fff;
+      user-select: none;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+
+    /* Khung gõ code noel.js bên trái */
+    #code-editor {
+      position: fixed;
+      top: 7%;
+      left: 4%;
+      z-index: 10;
+      font-size: clamp(12px, 1.15vw, 16px);
+      line-height: 1.65;
+      color: #d8dee9;
+      text-shadow: 0 0 8px rgba(0, 0, 0, 0.8);
+      pointer-events: none;
+    }
+    .file-tab {
+      color: #e5e9f0;
+      font-weight: 500;
+      margin-bottom: 12px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+      display: inline-block;
+    }
+    .code-line {
+      display: flex;
+      white-space: pre;
+    }
+    .line-num {
+      width: 28px;
+      color: #5c6370;
+      text-align: right;
+      margin-right: 16px;
+      user-select: none;
+    }
+    .cursor {
+      display: inline-block;
+      width: 2px;
+      height: 1.1em;
+      background-color: #ffb7d5;
+      vertical-align: middle;
+      animation: blink 0.8s infinite;
+    }
+    @keyframes blink {
+      0%, 49% { opacity: 1; }
+      50%, 100% { opacity: 0; }
+    }
+
+    /* Syntax highlighting */
+    .c-comment { color: #676e7b; font-style: italic; }
+    .c-keyword { color: #c792ea; }
+    .c-var { color: #e0e6f0; }
+    .c-func { color: #82aaff; }
+    .c-string { color: #f78c6c; }
+    .c-class { color: #ffcb6b; }
+
+    /* Khung lời chúc bên phải */
+    #greeting-box {
+      position: fixed;
+      top: 18%;
+      right: 6%;
+      width: 32%;
+      max-width: 440px;
+      z-index: 10;
+      pointer-events: none;
+      text-align: left;
+    }
+    .merry-title {
+      font-family: 'Great Vibes', cursive;
+      font-size: clamp(36px, 4.2vw, 64px);
+      color: #fff5f9;
+      text-shadow: 0 0 15px rgba(255, 160, 205, 0.8), 0 0 30px rgba(255, 105, 180, 0.5);
+      margin-bottom: 18px;
+      min-height: 1.2em;
+      letter-spacing: 1px;
+    }
+    .wish-to {
+      font-family: 'Cormorant Garamond', serif;
+      font-style: italic;
+      font-weight: 600;
+      font-size: clamp(20px, 2vw, 30px);
+      color: #ffe6f0;
+      text-shadow: 0 0 10px rgba(255, 160, 205, 0.6);
+      margin-bottom: 16px;
+      min-height: 1.3em;
+    }
+    .wish-body {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: clamp(16px, 1.45vw, 22px);
+      line-height: 1.85;
+      color: #f3dce6;
+      text-shadow: 0 0 8px rgba(255, 150, 200, 0.45);
+      white-space: pre-line;
+    }
+
+    /* Nút phát lại góc dưới */
+    #replay-btn {
+      position: fixed;
+      bottom: 20px;
+      right: 24px;
+      z-index: 20;
+      background: rgba(255, 182, 213, 0.12);
+      border: 1px solid rgba(255, 182, 213, 0.35);
+      color: #ffd6e7;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-family: 'Fira Code', monospace;
+      font-size: 12px;
+      cursor: pointer;
+      opacity: 0;
+      transition: all 0.3s ease;
+      backdrop-filter: blur(4px);
+    }
+    #replay-btn.visible {
+      opacity: 0.75;
+    }
+    #replay-btn:hover {
+      opacity: 1;
+      background: rgba(255, 182, 213, 0.25);
+      box-shadow: 0 0 15px rgba(255, 150, 200, 0.5);
+    }
+  </style>
+</head>
+<body>
+
+  <div id="canvas-container"></div>
+
+  <!-- Code Editor UI -->
+  <div id="code-editor">
+    <div class="file-tab">noel.js</div>
+    <div id="code-lines"></div>
+  </div>
+
+  <!-- Greeting Text UI -->
+  <div id="greeting-box">
+    <div class="merry-title" id="merry-title"></div>
+    <div class="wish-to" id="wish-to"></div>
+    <div class="wish-body" id="wish-body"></div>
+  </div>
+
+  <button id="replay-btn" onclick="restartSequence()">↻ Replay</button>
+
+  <!-- Three.js & Post-Processing -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+    // ==========================================
+    // 1. KHỞI TẠO SCENE, CAMERA, RENDERER & BLOOM
+    // ==========================================
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.FogExp2(0x050508, 0.009);
+
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 200);
+    camera.position.set(0, 11, 35.5);
+    camera.lookAt(0, 10, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.25;
+    container.appendChild(renderer.domElement);
+
+    const renderScene = new RenderPass(scene, camera);
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      1.42,
+      0.66,
+      0.16
+    );
+
+    const composer = new EffectComposer(renderer);
+    composer.addPass(renderScene);
+    composer.addPass(bloomPass);
+
+    function createGlowTexture(size = 128, coreHardness = 0.25) {
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const half = size / 2;
+      const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+      grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+      grad.addColorStop(coreHardness, 'rgba(255, 232, 244, 0.9)');
+      grad.addColorStop(0.55, 'rgba(255, 145, 198, 0.34)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    function createFlareTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createRadialGradient(128, 32, 0, 128, 32, 128);
+      grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+      grad.addColorStop(0.2, 'rgba(255, 190, 225, 0.75)');
+      grad.addColorStop(0.6, 'rgba(255, 120, 185, 0.16)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 64);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    const particleTex = createGlowTexture(128, 0.22);
+    const flareTex = createFlareTexture();
+
+    // ==========================================
+    // 2. HỘP QUÀ 3D Ở GỐC CÂY (GIFT BOX)
+    // ==========================================
+    const giftGroup = new THREE.Group();
+    giftGroup.position.set(0, 0.65, 0);
+    scene.add(giftGroup);
+
+    const boxMat = new THREE.MeshStandardMaterial({
+      color: 0xd9a7b8,
+      roughness: 0.4,
+      metalness: 0.2
+    });
+    const ribbonBoxMat = new THREE.MeshStandardMaterial({
+      color: 0xffd1e3,
+      emissive: 0xff85b3,
+      emissiveIntensity: 0.4,
+      roughness: 0.3
+    });
+
+    const boxBase = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.1, 1.4), boxMat);
+    giftGroup.add(boxBase);
+
+    const rib1 = new THREE.Mesh(new THREE.BoxGeometry(1.44, 1.12, 0.26), ribbonBoxMat);
+    const rib2 = new THREE.Mesh(new THREE.BoxGeometry(0.26, 1.12, 1.44), ribbonBoxMat);
+    giftGroup.add(rib1, rib2);
+
+    const lidGroup = new THREE.Group();
+    lidGroup.position.set(0, 0.62, 0);
+    const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.26, 1.52), boxMat);
+    const lidRib1 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.28, 0.28), ribbonBoxMat);
+    const lidRib2 = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 1.55), ribbonBoxMat);
+
+    const bowGeo = new THREE.TorusGeometry(0.24, 0.06, 8, 16);
+    const bow1 = new THREE.Mesh(bowGeo, ribbonBoxMat);
+    bow1.position.set(-0.18, 0.22, 0);
+    bow1.rotation.set(0.4, 0.3, 0.5);
+    const bow2 = new THREE.Mesh(bowGeo, ribbonBoxMat);
+    bow2.position.set(0.18, 0.22, 0);
+    bow2.rotation.set(0.4, -0.3, -0.5);
+
+    lidGroup.add(lidMesh, lidRib1, lidRib2, bow1, bow2);
+    giftGroup.add(lidGroup);
+
+    const giftLight = new THREE.PointLight(0xff99cc, 0, 14);
+    giftLight.position.set(0, 0.8, 0);
+    scene.add(giftLight);
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
+    scene.add(ambientLight);
+    const dirLight = new THREE.DirectionalLight(0xffd6e7, 0.8);
+    dirLight.position.set(5, 15, 10);
+    scene.add(dirLight);
+
+    // Quầng sáng ấm tỏa bên trong tán cây
+    const innerGlowSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: particleTex,
+        color: 0xff99cc,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    innerGlowSprite.position.set(0, 7.5, 0);
+    innerGlowSprite.scale.set(16.0, 14.0, 1);
+    scene.add(innerGlowSprite);
+
+    // ==========================================
+    // 3. QUẢ CẦU ÁNH SÁNG & ĐUÔI XOẮN ỐC (ORB + TRAIL)
+    // ==========================================
+    const orbGroup = new THREE.Group();
+    orbGroup.visible = false;
+    scene.add(orbGroup);
+
+    const orbSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: particleTex,
+        color: 0xffffff,
+        blending: THREE.AdditiveBlending,
+        transparent: true
+      })
+    );
+    orbSprite.scale.set(2.8, 2.8, 1);
+
+    const flareSprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: flareTex,
+        color: 0xffb3d9,
+        blending: THREE.AdditiveBlending,
+        transparent: true,
+        opacity: 0.9
+      })
+    );
+    flareSprite.scale.set(11.5, 1.8, 1);
+    orbGroup.add(orbSprite, flareSprite);
+
+    const MAX_TRAIL = 150;
+    const trailPositions = new Float32Array(MAX_TRAIL * 3);
+    const trailGeo = new THREE.BufferGeometry();
+    trailGeo.setAttribute('position', new THREE.BufferAttribute(trailPositions, 3));
+    const trailMat = new THREE.LineBasicMaterial({
+      color: 0xffd6eb,
+      transparent: true,
+      opacity: 0.88,
+      blending: THREE.AdditiveBlending
+    });
+    const trailLine = new THREE.Line(trailGeo, trailMat);
+    trailLine.frustumCulled = false;
+    trailLine.visible = false;
+    scene.add(trailLine);
+    let trailHistory = [];
+
+    // ==========================================
+    // 4. HỆ THỐNG HẠT CHÍNH (GALAXY -> CÂY THÔNG DÀY RỦ)
+    // ==========================================
+    const TREE_PARTICLE_COUNT = 38000;
+    const treeGeo = new THREE.BufferGeometry();
+
+    const currentPos = new Float32Array(TREE_PARTICLE_COUNT * 3);
+    const scatterPos = new Float32Array(TREE_PARTICLE_COUNT * 3);
+    const gatherPos = new Float32Array(TREE_PARTICLE_COUNT * 3);
+    const targetPos = new Float32Array(TREE_PARTICLE_COUNT * 3);
+    const colors = new Float32Array(TREE_PARTICLE_COUNT * 3);
+    const phases = new Float32Array(TREE_PARTICLE_COUNT);
+
+    const cWhite = new THREE.Color(0xffffff);
+    const cSoftPink = new THREE.Color(0xffc2e2);
+    const cRose = new THREE.Color(0xff6eb8);
+    const cDeepPlum = new THREE.Color(0x9b4875);
+
+    const TREE_HEIGHT = 20.5;
+    const TREE_BASE_Y = 1.2;
+    const MAX_RADIUS = 8.4;
+    const NUM_TIERS = 20;
+
+    for (let i = 0; i < TREE_PARTICLE_COUNT; i++) {
+      const i3 = i * 3;
+
+      // Chia theo từng tầng cành rủ xuống thành cụm rõ rệt
+      const uRaw = Math.pow(Math.random(), 1.12);
+      const tierIdx = Math.floor(uRaw * NUM_TIERS);
+      const tierProgress = tierIdx / NUM_TIERS;
+
+      const theta = Math.random() * Math.PI * 2;
+      const clusterLobes = Math.floor(6 + (1.0 - tierProgress) * 7);
+      const lobeMod = 0.84 + 0.16 * Math.cos(theta * clusterLobes + tierIdx * 1.35);
+
+      const coneMaxR = Math.pow(1.0 - tierProgress, 0.86) * MAX_RADIUS * lobeMod;
+      const branchPos = Math.pow(Math.random(), 0.44);
+      const r = coneMaxR * branchPos;
+
+      // Đầu cành thông rủ nhẹ + độ dày xù của tán lá
+      const droop = Math.pow(branchPos, 1.4) * (0.85 * (1.0 - tierProgress * 0.45) + 0.2);
+      const fluffY = (Math.random() - 0.5) * (0.52 * (1.0 - tierProgress * 0.35) + 0.14);
+
+      targetPos[i3] = Math.cos(theta) * r;
+      targetPos[i3 + 1] = TREE_BASE_Y + tierProgress * TREE_HEIGHT - droop + fluffY;
+      targetPos[i3 + 2] = Math.sin(theta) * r;
+
+      // Đĩa thiên hà xoắn ốc
+      const gAngle = Math.random() * Math.PI * 2;
+      const gRadius = 1.2 + Math.pow(Math.random(), 0.68) * 17.5;
+      const spiralOffset = gRadius * 0.3;
+      scatterPos[i3] = Math.cos(gAngle + spiralOffset) * gRadius;
+      scatterPos[i3 + 1] = 7.5 + (Math.random() - 0.5) * (2.6 * (1 - gRadius / 21));
+      scatterPos[i3 + 2] = Math.sin(gAngle + spiralOffset) * gRadius;
+
+      // Hội tụ
+      const cAngle = Math.random() * Math.PI * 2;
+      const cRadius = Math.random() * 5.6;
+      gatherPos[i3] = Math.cos(cAngle) * cRadius;
+      gatherPos[i3 + 1] = 2.0 + Math.random() * 14.5;
+      gatherPos[i3 + 2] = Math.sin(cAngle) * cRadius;
+
+      currentPos[i3] = 0;
+      currentPos[i3 + 1] = 1.2;
+      currentPos[i3 + 2] = 0;
+
+      // Phối màu nhiều sắc độ: trắng tuyết trên mặt cành, hồng phấn và hồng tím đậm ở lớp dưới
+      const isSnowTop = fluffY > 0.03 || branchPos > 0.76;
+      const lowerBias = 1.0 - tierProgress * 0.5;
+      const rnd = Math.random();
+
+      let col;
+      if (isSnowTop && rnd < 0.5) {
+        col = cWhite;
+      } else if (lowerBias > 0.58 && rnd < 0.52) {
+        col = cSoftPink;
+      } else if (rnd < 0.78) {
+        col = cRose;
+      } else {
+        col = cDeepPlum;
+      }
+
+      const brightness = 0.68 + 0.36 * branchPos;
+      colors[i3] = col.r * brightness;
+      colors[i3 + 1] = col.g * brightness;
+      colors[i3 + 2] = col.b * brightness;
+
+      phases[i] = Math.random() * Math.PI * 2;
+    }
+
+    treeGeo.setAttribute('position', new THREE.BufferAttribute(currentPos, 3));
+    treeGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+    const treeMat = new THREE.PointsMaterial({
+      size: 0.25,
+      map: particleTex,
+      vertexColors: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+      opacity: 0.0
+    });
+
+    const treePoints = new THREE.Points(treeGeo, treeMat);
+    scene.add(treePoints);
+
+    // Lớp đèn nháy bokeh lớn hơn xen kẽ trên tán cây
+    const ORNAMENT_COUNT = 2400;
+    const ornamentGeo = new THREE.BufferGeometry();
+    const ornPos = new Float32Array(ORNAMENT_COUNT * 3);
+    const ornColors = new Float32Array(ORNAMENT_COUNT * 3);
+    const ornPhases = new Float32Array(ORNAMENT_COUNT);
+
+    for (let i = 0; i < ORNAMENT_COUNT; i++) {
+      const idx = Math.floor(Math.random() * TREE_PARTICLE_COUNT) * 3;
+      ornPos[i * 3] = targetPos[idx];
+      ornPos[i * 3 + 1] = targetPos[idx + 1];
+      ornPos[i * 3 + 2] = targetPos[idx + 2];
+
+      const c = Math.random() < 0.68 ? cWhite : cSoftPink;
+      ornColors[i * 3] = c.r;
+      ornColors[i * 3 + 1] = c.g;
+      ornColors[i * 3 + 2] = c.b;
+      ornPhases[i] = Math.random() * Math.PI * 2;
+    }
+
+    ornamentGeo.setAttribute('position', new THREE.BufferAttribute(ornPos, 3));
+    ornamentGeo.setAttribute('color', new THREE.BufferAttribute(ornColors, 3));
+
+    const ornamentMat = new THREE.PointsMaterial({
+      size: 0.44,
+      map: particleTex,
+      vertexColors: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+      opacity: 0.0
+    });
+
+    const ornamentPoints = new THREE.Points(ornamentGeo, ornamentMat);
+    scene.add(ornamentPoints);
+
+    // Lớp bụi hào quang bay lơ lửng quanh cây thông
+    const AURA_COUNT = 1200;
+    const auraGeo = new THREE.BufferGeometry();
+    const auraPos = new Float32Array(AURA_COUNT * 3);
+    const auraBase = new Float32Array(AURA_COUNT * 3);
+    const auraPhases = new Float32Array(AURA_COUNT);
+
+    for (let i = 0; i < AURA_COUNT; i++) {
+      const hNorm = Math.random();
+      const y = TREE_BASE_Y + 0.5 + hNorm * TREE_HEIGHT;
+      const rRing = Math.pow(1.0 - hNorm, 0.86) * (MAX_RADIUS + 0.7) + 0.5 + Math.random() * 2.4;
+      const ang = Math.random() * Math.PI * 2;
+
+      const bx = Math.cos(ang) * rRing;
+      const bz = Math.sin(ang) * rRing;
+      auraBase[i * 3] = bx;
+      auraBase[i * 3 + 1] = y;
+      auraBase[i * 3 + 2] = bz;
+
+      auraPos[i * 3] = bx;
+      auraPos[i * 3 + 1] = y;
+      auraPos[i * 3 + 2] = bz;
+      auraPhases[i] = Math.random() * Math.PI * 2;
+    }
+
+    auraGeo.setAttribute('position', new THREE.BufferAttribute(auraPos, 3));
+    const auraMat = new THREE.PointsMaterial({
+      size: 0.22,
+      map: particleTex,
+      color: 0xffb3d9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+      opacity: 0.0
+    });
+
+    const auraPoints = new THREE.Points(auraGeo, auraMat);
+    scene.add(auraPoints);
+
+    // ==========================================
+    // 5. DẢI RUY BĂNG XOẮN QUANH CÂY (dust.trace(ribbon))
+    // ==========================================
+    const RIBBON_COUNT = 3400;
+    const ribbonGeo = new THREE.BufferGeometry();
+    const ribbonPos = new Float32Array(RIBBON_COUNT * 3);
+    const ribbonColors = new Float32Array(RIBBON_COUNT * 3);
+
+    for (let i = 0; i < RIBBON_COUNT; i++) {
+      const t = i / RIBBON_COUNT;
+      const y = TREE_BASE_Y + 0.5 + t * (TREE_HEIGHT - 0.8);
+      const turns = 4.2;
+      const angle = t * Math.PI * 2 * turns;
+      const baseR = Math.pow(1.0 - t, 0.86) * (MAX_RADIUS + 0.42) + 0.16;
+
+      const spreadR = (Math.random() - 0.5) * 0.45;
+      const spreadY = (Math.random() - 0.5) * 0.45;
+
+      ribbonPos[i * 3] = Math.cos(angle) * (baseR + spreadR);
+      ribbonPos[i * 3 + 1] = y + spreadY;
+      ribbonPos[i * 3 + 2] = Math.sin(angle) * (baseR + spreadR);
+
+      const isCore = Math.abs(spreadY) < 0.16;
+      const c = isCore ? new THREE.Color(0xffffff) : new THREE.Color(0xff77be);
+      ribbonColors[i * 3] = c.r;
+      ribbonColors[i * 3 + 1] = c.g;
+      ribbonColors[i * 3 + 2] = c.b;
+    }
+
+    ribbonGeo.setAttribute('position', new THREE.BufferAttribute(ribbonPos, 3));
+    ribbonGeo.setAttribute('color', new THREE.BufferAttribute(ribbonColors, 3));
+    ribbonGeo.setDrawRange(0, 0);
+
+    const ribbonMat = new THREE.PointsMaterial({
+      size: 0.36,
+      map: particleTex,
+      vertexColors: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+      opacity: 0.98
+    });
+
+    const ribbonPoints = new THREE.Points(ribbonGeo, ribbonMat);
+    scene.add(ribbonPoints);
+
+    // ==========================================
+    // 6. TRÁI TIM HẠT TRÊN ĐỈNH (tree.tip = heart(dust))
+    // ==========================================
+    const HEART_COUNT = 1350;
+    const heartGeo = new THREE.BufferGeometry();
+    const heartPos = new Float32Array(HEART_COUNT * 3);
+    const heartColors = new Float32Array(HEART_COUNT * 3);
+
+    for (let i = 0; i < HEART_COUNT; i++) {
+      const u = Math.random() * Math.PI * 2;
+      const edgeBand = Math.random() < 0.85
+        ? (0.88 + Math.random() * 0.12)
+        : (0.45 + Math.random() * 0.43);
+
+      const hx = 16 * Math.pow(Math.sin(u), 3);
+      const hy = 13 * Math.cos(u) - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u);
+      const hz = (Math.random() - 0.5) * 2.2;
+
+      const scale = 0.09 * edgeBand;
+      heartPos[i * 3] = hx * scale;
+      heartPos[i * 3 + 1] = hy * scale;
+      heartPos[i * 3 + 2] = hz * scale;
+
+      const c = edgeBand > 0.88 ? new THREE.Color(0xffe0f0) : new THREE.Color(0xff80bf);
+      heartColors[i * 3] = c.r;
+      heartColors[i * 3 + 1] = c.g;
+      heartColors[i * 3 + 2] = c.b;
+    }
+
+    heartGeo.setAttribute('position', new THREE.BufferAttribute(heartPos, 3));
+    heartGeo.setAttribute('color', new THREE.BufferAttribute(heartColors, 3));
+
+    const heartMat = new THREE.PointsMaterial({
+      size: 0.28,
+      map: particleTex,
+      vertexColors: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+      opacity: 0
+    });
+
+    const heartPoints = new THREE.Points(heartGeo, heartMat);
+    heartPoints.position.set(0, TREE_BASE_Y + TREE_HEIGHT + 1.25, 0);
+    heartPoints.scale.set(0.01, 0.01, 0.01);
+    scene.add(heartPoints);
+
+    // ==========================================
+    // 7. TUYẾT RƠI & NỀN PHẢN CHIẾU MẶT ĐẤT
+    // ==========================================
+    const SNOW_COUNT = 2200;
+    const snowGeo = new THREE.BufferGeometry();
+    const snowPos = new Float32Array(SNOW_COUNT * 3);
+    const snowVel = new Float32Array(SNOW_COUNT);
+
+    for (let i = 0; i < SNOW_COUNT; i++) {
+      snowPos[i * 3] = (Math.random() - 0.5) * 65;
+      snowPos[i * 3 + 1] = Math.random() * 38;
+      snowPos[i * 3 + 2] = (Math.random() - 0.5) * 55;
+      snowVel[i] = 0.02 + Math.random() * 0.045;
+    }
+
+    snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+    const snowMat = new THREE.PointsMaterial({
+      size: 0.23,
+      map: particleTex,
+      color: 0xffeef6,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+      opacity: 0.0
+    });
+    const snowPoints = new THREE.Points(snowGeo, snowMat);
+    scene.add(snowPoints);
+
+    const groundFloor = new THREE.Mesh(
+      new THREE.CircleGeometry(15.5, 64),
+      new THREE.MeshBasicMaterial({
+        map: particleTex,
+        color: 0xff99cc,
+        transparent: true,
+        opacity: 0.0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      })
+    );
+    groundFloor.rotation.x = -Math.PI / 2;
+    groundFloor.position.y = 0.05;
+    scene.add(groundFloor);
+
+    // ==========================================
+    // 8. KỊCH BẢN GÕ CODE & LỜI CHÚC (TIMELINE)
+    // ==========================================
+    const codeScript = [
+      { line: 1, text: '// Giáng Sinh vui vẻ', html: '<span class="c-comment">// Giáng Sinh vui vẻ</span>', start: 0.0, dur: 0.4 },
+      { line: 2, text: 'const tree = new Pine();', html: '<span class="c-keyword">const</span> <span class="c-var">tree</span> = <span class="c-keyword">new</span> <span class="c-class">Pine</span>();', start: 0.3, dur: 0.5 },
+      { line: 3, text: '', html: '', start: 0.8, dur: 0.1 },
+      { line: 4, text: 'const light = gift.open();', html: '<span class="c-keyword">const</span> <span class="c-var">light</span> = <span class="c-var">gift</span>.<span class="c-func">open</span>();', start: 0.85, dur: 0.65 },
+      { line: 5, text: 'await light.spiral();', html: '<span class="c-keyword">await</span> <span class="c-var">light</span>.<span class="c-func">spiral</span>();', start: 1.55, dur: 0.65 },
+      { line: 6, text: 'const dust = light.scatter();', html: '<span class="c-keyword">const</span> <span class="c-var">dust</span> = <span class="c-var">light</span>.<span class="c-func">scatter</span>();', start: 3.1, dur: 0.75 },
+      { line: 7, text: 'await dust.gather();', html: '<span class="c-keyword">await</span> <span class="c-var">dust</span>.<span class="c-func">gather</span>();', start: 4.1, dur: 0.7 },
+      { line: 8, text: '', html: '', start: 4.8, dur: 0.1 },
+      { line: 9, text: 'tree.formFrom(dust);', html: '<span class="c-var">tree</span>.<span class="c-func">formFrom</span>(<span class="c-var">dust</span>);', start: 5.1, dur: 0.7 },
+      { line: 10, text: '', html: '', start: 5.8, dur: 0.1 },
+      { line: 11, text: 'await dust.trace(ribbon);', html: '<span class="c-keyword">await</span> <span class="c-var">dust</span>.<span class="c-func">trace</span>(<span class="c-var">ribbon</span>);', start: 8.6, dur: 0.8 },
+      { line: 12, text: 'tree.tip = heart(dust);', html: '<span class="c-var">tree</span>.<span class="c-var">tip</span> = <span class="c-func">heart</span>(<span class="c-var">dust</span>);', start: 10.1, dur: 0.75 },
+      { line: 13, text: 'write("Giáng Sinh vui vẻ");', html: '<span class="c-func">write</span>(<span class="c-string">"Giáng Sinh vui vẻ"</span>);', start: 11.1, dur: 0.8 }
+    ];
+
+    const merryText = "Giáng Sinh vui vẻ";
+    const toText = "Gửi người thương,";
+    const bodyText = "Giáng Sinh vui vẻ!\nChúc mùa đông này luôn có yêu thương\nvà may mắn dịu dàng ở bên bạn.\nMong mọi ngày trôi qua đều bình yên\nvà rạng rỡ.";
+
+    const codeLinesEl = document.getElementById('code-lines');
+    const merryEl = document.getElementById('merry-title');
+    const toEl = document.getElementById('wish-to');
+    const bodyEl = document.getElementById('wish-body');
+    const replayBtn = document.getElementById('replay-btn');
+
+    function updateUI(elapsed) {
+      let htmlOut = '';
+      for (let i = 0; i < codeScript.length; i++) {
+        const item = codeScript[i];
+        if (elapsed < item.start) break;
+
+        const progress = Math.min(1, (elapsed - item.start) / item.dur);
+        const isLastActive = (i === codeScript.length - 1) || (elapsed < codeScript[i + 1].start);
+
+        let content = '';
+        if (progress >= 1) {
+          content = item.html;
+        } else {
+          const charCount = Math.floor(item.text.length * progress);
+          content = item.text.slice(0, charCount);
+        }
+
+        const cursorHtml = isLastActive ? '<span class="cursor"></span>' : '';
+        htmlOut += `<div class="code-line"><span class="line-num">${item.line}</span><span>${content}${cursorHtml}</span></div>`;
+      }
+      codeLinesEl.innerHTML = htmlOut;
+
+      if (elapsed >= 11.5) {
+        const t1 = Math.min(1, (elapsed - 11.5) / 1.1);
+        merryEl.textContent = merryText.slice(0, Math.floor(merryText.length * t1));
+      } else {
+        merryEl.textContent = '';
+      }
+
+      if (elapsed >= 12.6) {
+        const t2 = Math.min(1, (elapsed - 12.6) / 0.7);
+        toEl.textContent = toText.slice(0, Math.floor(toText.length * t2));
+      } else {
+        toEl.textContent = '';
+      }
+
+      if (elapsed >= 13.3) {
+        const t3 = Math.min(1, (elapsed - 13.3) / 2.6);
+        bodyEl.textContent = bodyText.slice(0, Math.floor(bodyText.length * t3));
+      } else {
+        bodyEl.textContent = '';
+      }
+
+      if (elapsed >= 16.0) {
+        replayBtn.classList.add('visible');
+      } else {
+        replayBtn.classList.remove('visible');
+      }
+    }
+
+    function easeInOutCubic(x) {
+      return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    }
+    function easeOutQuart(x) {
+      return 1 - Math.pow(1 - x, 4);
+    }
+
+    // ==========================================
+    // 9. VÒNG LẶP DIỄN HOẠT CHÍNH (ANIMATION LOOP)
+    // ==========================================
+    let startTime = performance.now();
+
+    window.restartSequence = function () {
+      startTime = performance.now();
+      trailHistory = [];
+      ribbonGeo.setDrawRange(0, 0);
+      heartMat.opacity = 0;
+      heartPoints.scale.set(0.01, 0.01, 0.01);
+      treeMat.opacity = 0;
+      ornamentMat.opacity = 0;
+      auraMat.opacity = 0;
+      innerGlowSprite.material.opacity = 0;
+      snowMat.opacity = 0;
+      groundFloor.material.opacity = 0;
+      lidGroup.position.set(0, 0.62, 0);
+      lidGroup.rotation.set(0, 0, 0);
+      giftGroup.scale.set(1, 1, 1);
+    };
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+
+      const now = performance.now();
+      const elapsed = (now - startTime) / 1000;
+      const time = clock.getElapsedTime();
+
+      updateUI(elapsed);
+
+      if (elapsed < 1.2) {
+        const openT = Math.max(0, Math.min(1, (elapsed - 0.5) / 0.6));
+        const ease = easeOutQuart(openT);
+        lidGroup.position.y = 0.62 + ease * 1.1;
+        lidGroup.position.x = -ease * 0.4;
+        lidGroup.rotation.z = ease * 0.45;
+        giftLight.intensity = Math.sin(openT * Math.PI) * 20;
+      } else {
+        giftLight.intensity = 3.2;
+        lidGroup.position.set(0, 0.62, 0);
+        lidGroup.rotation.set(0, 0, 0);
+        giftGroup.scale.setScalar(0.82);
+      }
+
+      if (elapsed >= 1.1 && elapsed <= 3.5) {
+        orbGroup.visible = true;
+        trailLine.visible = true;
+
+        const spT = Math.min(1, (elapsed - 1.1) / 2.1);
+        const angle = spT * Math.PI * 5.2 - Math.PI * 0.5;
+        const radius = Math.sin(spT * Math.PI) * 7.8 * (1 - spT * 0.35);
+        const y = 1.4 + spT * 17.5;
+
+        const ox = Math.cos(angle) * radius;
+        const oz = Math.sin(angle) * radius;
+
+        orbGroup.position.set(ox, y, oz);
+
+        trailHistory.push(new THREE.Vector3(ox, y, oz));
+        if (trailHistory.length > MAX_TRAIL) trailHistory.shift();
+
+        const posArr = trailGeo.attributes.position.array;
+        for (let i = 0; i < MAX_TRAIL; i++) {
+          const pt = trailHistory[Math.min(i, trailHistory.length - 1)] || new THREE.Vector3(ox, y, oz);
+          posArr[i * 3] = pt.x;
+          posArr[i * 3 + 1] = pt.y;
+          posArr[i * 3 + 2] = pt.z;
+        }
+        trailGeo.attributes.position.needsUpdate = true;
+
+        if (elapsed > 3.0) {
+          const fade = 1 - (elapsed - 3.0) / 0.5;
+          orbSprite.material.opacity = Math.max(0, fade);
+          flareSprite.material.opacity = Math.max(0, fade);
+          trailMat.opacity = Math.max(0, fade * 0.88);
+        } else {
+          orbSprite.material.opacity = 1;
+          flareSprite.material.opacity = 0.92;
+          trailMat.opacity = 0.88;
+        }
+      } else {
+        orbGroup.visible = false;
+        trailLine.visible = false;
+      }
+
+      const posAttr = treeGeo.attributes.position;
+      const arr = posAttr.array;
+
+      if (elapsed >= 3.1) {
+        treeMat.opacity = Math.min(0.95, (elapsed - 3.1) / 0.5);
+
+        const tScatter = Math.min(1, (elapsed - 3.1) / 0.85);
+        const tGather = elapsed >= 4.1 ? easeInOutCubic(Math.min(1, (elapsed - 4.1) / 1.0)) : 0;
+        const tForm = elapsed >= 5.2 ? easeOutQuart(Math.min(1, (elapsed - 5.2) / 2.1)) : 0;
+
+        const rotSpeed = elapsed < 5.5 ? 0.65 : 0.2;
+        treePoints.rotation.y = time * rotSpeed;
+
+        for (let i = 0; i < TREE_PARTICLE_COUNT; i++) {
+          const i3 = i * 3;
+
+          let x = scatterPos[i3] * easeOutQuart(tScatter);
+          let y = 12.0 + (scatterPos[i3 + 1] - 12.0) * easeOutQuart(tScatter);
+          let z = scatterPos[i3 + 2] * easeOutQuart(tScatter);
+
+          if (tGather > 0) {
+            x = x + (gatherPos[i3] - x) * tGather;
+            y = y + (gatherPos[i3 + 1] - y) * tGather;
+            z = z + (gatherPos[i3 + 2] - z) * tGather;
+          }
+
+          if (tForm > 0) {
+            const heightNorm = (targetPos[i3 + 1] - TREE_BASE_Y) / TREE_HEIGHT;
+            const delayedForm = Math.max(0, Math.min(1, (tForm * 1.35) - (1 - heightNorm) * 0.35));
+            const smoothForm = easeOutQuart(delayedForm);
+
+            x = x + (targetPos[i3] - x) * smoothForm;
+            y = y + (targetPos[i3 + 1] - y) * smoothForm;
+            z = z + (targetPos[i3 + 2] - z) * smoothForm;
+          }
+
+          if (elapsed > 6.2) {
+            const shimmer = Math.sin(time * 3.4 + phases[i]) * 0.04;
+            x += shimmer;
+            z += shimmer;
+          }
+
+          arr[i3] = x;
+          arr[i3 + 1] = y;
+          arr[i3 + 2] = z;
+        }
+        posAttr.needsUpdate = true;
+
+        if (elapsed >= 5.5) {
+          const litFade = Math.min(1, (elapsed - 5.5) / 1.1);
+          groundFloor.material.opacity = litFade * 0.56;
+          innerGlowSprite.material.opacity = litFade * 0.34;
+          ornamentMat.opacity = litFade * (0.72 + Math.sin(time * 4.5) * 0.18);
+          auraMat.opacity = litFade * 0.62;
+
+          ornamentPoints.rotation.y = treePoints.rotation.y;
+          auraPoints.rotation.y = treePoints.rotation.y * 0.85;
+
+          const auArr = auraGeo.attributes.position.array;
+          for (let i = 0; i < AURA_COUNT; i++) {
+            const i3 = i * 3;
+            const ph = auraPhases[i];
+            auArr[i3] = auraBase[i3] + Math.cos(time * 0.8 + ph) * 0.32;
+            auArr[i3 + 1] = auraBase[i3 + 1] + Math.sin(time * 1.0 + ph) * 0.32;
+            auArr[i3 + 2] = auraBase[i3 + 2] + Math.sin(time * 0.8 + ph) * 0.32;
+          }
+          auraGeo.attributes.position.needsUpdate = true;
+        }
+      }
+
+      if (elapsed >= 7.2) {
+        snowMat.opacity = Math.min(0.88, (elapsed - 7.2) / 1.2);
+        const sArr = snowGeo.attributes.position.array;
+        for (let i = 0; i < SNOW_COUNT; i++) {
+          sArr[i * 3 + 1] -= snowVel[i];
+          sArr[i * 3] += Math.sin(time + i) * 0.008;
+          if (sArr[i * 3 + 1] < 0) {
+            sArr[i * 3 + 1] = 36;
+          }
+        }
+        snowGeo.attributes.position.needsUpdate = true;
+      }
+
+      if (elapsed >= 8.8) {
+        const ribT = easeInOutCubic(Math.min(1, (elapsed - 8.8) / 1.7));
+        const drawCount = Math.floor(RIBBON_COUNT * ribT);
+        ribbonGeo.setDrawRange(0, drawCount);
+        ribbonPoints.rotation.y = treePoints.rotation.y;
+      }
+
+      if (elapsed >= 10.3) {
+        const heartT = easeOutQuart(Math.min(1, (elapsed - 10.3) / 0.9));
+        heartMat.opacity = heartT * 0.96;
+        const pulse = 1 + Math.sin(time * 4.2) * 0.05;
+        heartPoints.scale.setScalar(heartT * pulse);
+        heartPoints.rotation.y = Math.sin(time * 1.5) * 0.25;
+      }
+
+      composer.render();
+    }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      composer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    animate();
+  </script>
+</body>
+</html>
